@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="MyRestaurant.BLL/MyRestaurant.BLL.csproj" />
+  <Project Path="MyRestaurant.DAL/MyRestaurant.DAL.csproj" />
+  <Project Path="MyRestaurant.Domain/MyRestaurant.Domain.csproj" />
+  <Project Path="MyRestaurant.Framework/MyRestaurant.Framework.csproj" />
+  <Project Path="MyRestaurant.WebApi/MyRestaurant.WebApi.csproj" />
+</Solution>
