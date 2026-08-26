@@ -1,6 +1,7 @@
 using MyRestaurant.DAL.Connection;
 using MyRestaurant.Framework.Helpers;
 using MyRestaurant.Framework.HttpContext;
+using MyRestaurant.Framework.Querying.Filters;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,8 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
-    options.JsonSerializerOptions.Converters.Add(
-        new JsonStringEnumConverter());
+    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter<FilterFn>());
 });
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IContextAccessor, ContextAccessor>();

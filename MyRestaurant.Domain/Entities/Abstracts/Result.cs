@@ -1,4 +1,4 @@
-﻿using static System.Runtime.InteropServices.JavaScript.JSType;
+﻿using MyRestaurant.Framework.Exceptions;
 
 namespace MyRestaurant.Domain.Entities.Abstracts
 {

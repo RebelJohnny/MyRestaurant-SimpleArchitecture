@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 
 namespace MyRestaurant.Framework.Querying.Filters
@@ -120,7 +121,7 @@ namespace MyRestaurant.Framework.Querying.Filters
             foreach (var filter in filterParams)
             {
                 Type t = typeof(T);
-                var property = t.GetProperty(filter.Field) ?? throw FilterExceptions.InvalidFilterFieldException(filter.Field);
+                var property = t.GetProperty(filter.Field, BindingFlags.IgnoreCase | BindingFlags.Instance | BindingFlags.Public) ?? throw FilterExceptions.InvalidFilterFieldException(filter.Field);
                 string propertyTypeName = property.PropertyType.Name;
                 bool isNullable = propertyTypeName.Contains("Nullable");
                 if (isNullable)
@@ -144,7 +145,7 @@ namespace MyRestaurant.Framework.Querying.Filters
                 return "1 = 1";
             }
 
-            return string.Join("\n AND", filters);
+            return string.Join("\n AND ", filters);
         }
     }
 }

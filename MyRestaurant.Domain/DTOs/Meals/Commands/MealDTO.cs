@@ -1,6 +1,6 @@
 ﻿using MyRestaurant.Domain.Enums;
 
-namespace MyRestaurant.Domain.DTOs.Meals
+namespace MyRestaurant.Domain.DTOs.Meals.Commands
 {
     public sealed record MealDTO
     {

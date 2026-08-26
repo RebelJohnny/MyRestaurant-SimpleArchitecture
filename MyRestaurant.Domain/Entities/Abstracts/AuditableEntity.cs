@@ -5,7 +5,7 @@
 
         public DateTimeOffset CreatedAt { get; set; }
         public long CreatedBy { get; set; }
-        public DateTimeOffset ModifedAt { get; set; }
-        public long ModifiedBy { get; set; }
+        public DateTimeOffset? ModifedAt { get; set; }
+        public long? ModifiedBy { get; set; }
     }
 }
