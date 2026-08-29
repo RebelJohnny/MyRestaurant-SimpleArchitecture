@@ -1,4 +1,6 @@
 using MyRestaurant.DAL.Connection;
+using MyRestaurant.Endpoint.WebApi.ExceptionHandlers;
+using MyRestaurant.Endpoint.WebApi.Middlewares;
 using MyRestaurant.Framework.Helpers;
 using MyRestaurant.Framework.HttpContext;
 using MyRestaurant.Framework.Querying.Filters;
@@ -28,7 +30,16 @@ builder.Services.AddCors(opt =>
         .WithExposedHeaders("X-Total-Count", "X-Page-Index", "X-Page-Size", "X-Total-Pages");
     });
 });
+builder.Services.AddExceptionHandler<RichExceptionHandler>();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
+app.UseExceptionHandler(new ExceptionHandlerOptions()
+{
+    AllowStatusCode404Response = true
+});
+app.UseMiddleware<RequestResponseLoggingMiddleware>();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

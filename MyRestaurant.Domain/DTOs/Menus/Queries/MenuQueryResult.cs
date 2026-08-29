@@ -2,7 +2,7 @@
 {
     public sealed class MenuQueryResult
     {
-        public int DayOfWeek { get; set; }
+        public int DayOfWeek => (int)Date.DayOfWeek;
         public DateTimeOffset Date { get; set; }
         public IEnumerable<MenuDayMealDTO> Meals { get; set; }
     }

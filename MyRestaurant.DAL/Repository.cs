@@ -3,6 +3,7 @@ using MyRestaurant.DAL.Connection;
 using MyRestaurant.Domain.DTOs.MealPeriods.Queries;
 using MyRestaurant.Domain.DTOs.Meals.Queries;
 using MyRestaurant.Domain.DTOs.Menus.Queries;
+using MyRestaurant.Domain.DTOs.Personnels.Commands;
 using MyRestaurant.Domain.DTOs.Personnels.Queries;
 using MyRestaurant.Domain.Entities;
 using MyRestaurant.Domain.Enums;
@@ -10,6 +11,7 @@ using MyRestaurant.Framework.Querying;
 using MyRestaurant.Framework.Querying.Filters;
 using MyRestaurant.Framework.Querying.Pagination;
 using System.Data;
+using System.Text.Json;
 
 namespace MyRestaurant.DAL
 {
@@ -56,7 +58,7 @@ namespace MyRestaurant.DAL
                             {paginationQuery}
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             foreach (var parameter in queryBuilder.Parameters)
             {
                 command.Parameters.Add(new SqlParameter
@@ -74,7 +76,7 @@ namespace MyRestaurant.DAL
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 if (await reader.ReadAsync(cancellationToken))
                 {
                     totalCount = Convert.ToInt32(reader.GetValue(0));
@@ -106,11 +108,11 @@ namespace MyRestaurant.DAL
                             FROM Meals
                             WHERE Id = @id AND IsDeleted = 0
                             """;
-            using var commmand = new SqlCommand(query, connection);
-            commmand.Parameters.AddWithValue("@id", id);
+            await using var command = new SqlCommand(query, connection);
+            command.Parameters.AddWithValue("@id", id);
 
             await connection.OpenAsync(cancellationToken);
-            using var reader = await commmand.ExecuteReaderAsync(cancellationToken);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
             if (await reader.ReadAsync(cancellationToken))
             {
@@ -133,11 +135,11 @@ namespace MyRestaurant.DAL
                             WHERE IsDeleted = 0
                             ORDER BY CreatedAt DESC
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     items.Add(new MealQueryResult
@@ -160,7 +162,7 @@ namespace MyRestaurant.DAL
             await using var connection = (SqlConnection)connectionFactory.CreateConnection();
             string query = "SELECT COUNT(1) FROM Meals WHERE TRIM(Name) = TRIM(@name) AND Id <> @id AND IsDeleted = 0";
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@name", mealName);
             command.Parameters.AddWithValue("@id", excludeMealId);
 
@@ -174,7 +176,7 @@ namespace MyRestaurant.DAL
                             INSERT INTO Meals (Id, Name, Type, CreatedAt, CreatedBy, IsDeleted)
                             VALUES (@id, @name, @type,  GETDATE(), @createdBy, 0)
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", meal.Id);
             command.Parameters.AddWithValue("@name", meal.Name);
             command.Parameters.AddWithValue("@type", meal.Type);
@@ -199,7 +201,7 @@ namespace MyRestaurant.DAL
                             SET Name = @name, Type = @type, ModifiedAt = GETDATE(), ModifiedBy = @modifiedBy
                             WHERE Id = @id AND IsDeleted = 0
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", meal.Id);
             command.Parameters.AddWithValue("@name", meal.Name);
             command.Parameters.AddWithValue("@type", meal.Type);
@@ -224,7 +226,7 @@ namespace MyRestaurant.DAL
                             WHERE Id = @id AND IsDeleted = 0
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", id);
             command.Parameters.AddWithValue("@modifiedBy", (object?)userId ?? DBNull.Value);
 
@@ -239,6 +241,41 @@ namespace MyRestaurant.DAL
                 throw;
             }
         }
+        public async Task<int> IsMealUsedInFutureMenuAsync(long mealId, CancellationToken cancellationToken)
+        {
+            await using var connection = (SqlConnection)connectionFactory.CreateConnection();
+            var totalCount = 0;
+            string query = $"""
+                            SELECT COUNT(*)
+                            FROM Menus u
+                            INNER JOIN MenuMeal um
+                                ON u.Id = um.MenuId
+                            WHERE CAST(u.Date AS date) >= CAST(GETDATE() AS date) AND um.Id = @id;
+                            """;
+
+            await using var command = new SqlCommand(query, connection);
+            command.Parameters.AddWithValue("@id", mealId);
+            try
+            {
+                await connection.OpenAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    totalCount += Convert.ToInt32(reader.GetValue(0));
+                }
+
+                await reader.NextResultAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    totalCount += Convert.ToInt32(reader.GetValue(0));
+                }
+            }
+            catch (SqlException ex)
+            {
+                throw new Exception("Error occured on reading menu and reserves", ex);
+            }
+            return totalCount;
+        }
         #endregion
         #region MealPeriod
         public async Task<bool> AddMealPeriodAsync(MealPeriod mealPeriod, CancellationToken cancellationToken)
@@ -248,7 +285,7 @@ namespace MyRestaurant.DAL
                             INSERT INTO MealPeriods (Id, Name, Time, IsActive, IsDeleted)
                             VALUES (@id, @name, @time,  1, 0)
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", mealPeriod.Id);
             command.Parameters.AddWithValue("@name", mealPeriod.Name);
             command.Parameters.AddWithValue("@time", mealPeriod.Time);
@@ -272,7 +309,7 @@ namespace MyRestaurant.DAL
                             SET Name = @name, Time = @time
                             WHERE Id = @id AND IsDeleted = 0
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", mealPeriod.Id);
             command.Parameters.AddWithValue("@name", mealPeriod.Name);
             command.Parameters.AddWithValue("@time", mealPeriod.Time);
@@ -296,7 +333,7 @@ namespace MyRestaurant.DAL
                             WHERE Id = @id AND IsDeleted = 0
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", id);
 
             try
@@ -319,7 +356,7 @@ namespace MyRestaurant.DAL
                             WHERE Id = @id AND IsDeleted = 0
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", id);
 
             try
@@ -342,7 +379,7 @@ namespace MyRestaurant.DAL
                             WHERE Id = @id AND IsDeleted = 0
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", id);
 
             try
@@ -395,7 +432,7 @@ namespace MyRestaurant.DAL
                             {paginationQuery}
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             foreach (var parameter in queryBuilder.Parameters)
             {
                 command.Parameters.Add(new SqlParameter
@@ -413,7 +450,7 @@ namespace MyRestaurant.DAL
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 if (await reader.ReadAsync(cancellationToken))
                 {
                     totalCount = Convert.ToInt32(reader.GetValue(0));
@@ -445,11 +482,11 @@ namespace MyRestaurant.DAL
                             FROM MealPeriods
                             WHERE Id = @id AND IsDeleted = 0
                             """;
-            using var commmand = new SqlCommand(query, connection);
-            commmand.Parameters.AddWithValue("@id", id);
+            await using var command = new SqlCommand(query, connection);
+            command.Parameters.AddWithValue("@id", id);
 
             await connection.OpenAsync(cancellationToken);
-            using var reader = await commmand.ExecuteReaderAsync(cancellationToken);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
             if (await reader.ReadAsync(cancellationToken))
             {
@@ -471,13 +508,13 @@ namespace MyRestaurant.DAL
                             SELECT Id, Name, Time, IsActive
                             FROM MealPeriods
                             WHERE IsDeleted = 0
-                            ORDER BY CreatedAt DESC
+                            ORDER BY Time ASC
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     items.Add(new MealPeriodQueryResult
@@ -500,7 +537,7 @@ namespace MyRestaurant.DAL
             await using var connection = (SqlConnection)connectionFactory.CreateConnection();
             string query = "SELECT COUNT(1) FROM MealPeriods WHERE TRIM(Name) = TRIM(@name) AND Id <> @id AND IsDeleted = 0";
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@name", mealPeriodName);
             command.Parameters.AddWithValue("@id", excludeMealPeriodId);
 
@@ -516,7 +553,7 @@ namespace MyRestaurant.DAL
                             INSERT INTO Personnels (Id, Code, Name, CreatedAt, CreatedBy, IsDeleted)
                             VALUES (@id, @code, @name, GETDATE(), @createdBy, 0)
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", personnel.Id);
             command.Parameters.AddWithValue("@code", personnel.Code);
             command.Parameters.AddWithValue("@name", personnel.Name);
@@ -541,7 +578,7 @@ namespace MyRestaurant.DAL
                             SET Name = @name, Code = @code, ModifiedAt = GETDATE(), ModifiedBy = @modifiedBy
                             WHERE Id = @id AND IsDeleted = 0
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", personnel.Id);
             command.Parameters.AddWithValue("@name", personnel.Name);
             command.Parameters.AddWithValue("@code", personnel.Code);
@@ -566,7 +603,7 @@ namespace MyRestaurant.DAL
                             WHERE Id = @id AND IsDeleted = 0
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@id", id);
             command.Parameters.AddWithValue("@modifiedBy", (object?)userId ?? DBNull.Value);
 
@@ -621,7 +658,7 @@ namespace MyRestaurant.DAL
                             {paginationQuery}
                             """;
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             foreach (var parameter in queryBuilder.Parameters)
             {
                 command.Parameters.Add(new SqlParameter
@@ -639,7 +676,7 @@ namespace MyRestaurant.DAL
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 if (await reader.ReadAsync(cancellationToken))
                 {
                     totalCount = Convert.ToInt32(reader.GetValue(0));
@@ -671,18 +708,18 @@ namespace MyRestaurant.DAL
                             FROM Personnels
                             WHERE Id = @id AND IsDeleted = 0
                             """;
-            using var commmand = new SqlCommand(query, connection);
-            commmand.Parameters.AddWithValue("@id", id);
+            await using var command = new SqlCommand(query, connection);
+            command.Parameters.AddWithValue("@id", id);
 
             await connection.OpenAsync(cancellationToken);
-            using var reader = await commmand.ExecuteReaderAsync(cancellationToken);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
             if (await reader.ReadAsync(cancellationToken))
             {
                 return new PersonnelFormData
                 {
                     Id = reader.GetInt64(reader.GetOrdinal("Id")),
-                    Code = reader.GetString(reader.GetOrdinal("String")),
+                    Code = reader.GetString(reader.GetOrdinal("Code")),
                     Name = reader.GetString(reader.GetOrdinal("Name")),
                 };
             }
@@ -698,11 +735,11 @@ namespace MyRestaurant.DAL
                             WHERE IsDeleted = 0
                             ORDER BY CreatedAt DESC
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     items.Add(new PersonnelQueryResult
@@ -725,7 +762,7 @@ namespace MyRestaurant.DAL
             await using var connection = (SqlConnection)connectionFactory.CreateConnection();
             string query = "SELECT COUNT(1) FROM Personnels WHERE TRIM(Code) = TRIM(@code) AND Id <> @id AND IsDeleted = 0";
 
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@code", personnelCode);
             command.Parameters.AddWithValue("@id", excludePersonnelId);
 
@@ -743,20 +780,20 @@ namespace MyRestaurant.DAL
                                 prm.Count,
                                 m.Name AS MealName,
                                 m.Type AS MealType
-                            FROM Personnel p
+                            FROM Personnels p
                             INNER JOIN PersonnelReserve pr
                                 ON pr.PersonnelId = p.Id
                             INNER JOIN PersonnelReservedMeal prm
                                 ON prm.PersonnelReserveId = pr.Id
                             INNER JOIN Meals m
-                                ON m.Id = prm.MealId
+                                ON m.Id = prm.Id
                             WHERE p.Id = @personnelId
-                              AND CAST(r.Date AS date) >= @startDate
-                              AND CAST(r.Date AS date) <= @endDate
-                              AND r.MealPeriodId = @mealPeriodId
-                            ORDER BY r.Date;
+                              AND CAST(pr.Date AS date) >= @startDate
+                              AND CAST(pr.Date AS date) <= @endDate
+                              AND pr.MealPeriodId = @mealPeriodId
+                            ORDER BY pr.Date;
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@personnelId", personnelId);
             command.Parameters.AddWithValue("@startDate", startDate);
             command.Parameters.AddWithValue("@endDate", endDate);
@@ -764,12 +801,12 @@ namespace MyRestaurant.DAL
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     items.Add(new PersonnelReservedOrderOnMealPeriodQueryResult
                     {
-                        Date = reader.GetDateTime(reader.GetOrdinal("Date")),
+                        Date = reader.GetDateTimeOffset(reader.GetOrdinal("Date")),
                         MealId = reader.GetInt64(reader.GetOrdinal("MealId")),
                         Count = reader.GetInt16(reader.GetOrdinal("Count")),
                         MealName = reader.GetString(reader.GetOrdinal("MealName")),
@@ -782,6 +819,139 @@ namespace MyRestaurant.DAL
                 throw new Exception("Error occured on reading meals", ex);
             }
             return items;
+        }
+        public async Task<bool> UpdatePersonnelReservesOnDayMealPeriodAsync(long personnelId, DateTimeOffset date, long mealPeriodId, IEnumerable<ReservedMealForPersonnelDTO> mealIds, long newId, long userId, CancellationToken cancellationToken)
+        {
+            var mealIdsJson = JsonSerializer.Serialize(mealIds);
+            await using var connection = (SqlConnection)connectionFactory.CreateConnection();
+            await connection.OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            string query = """
+                DECLARE @reserveId BIGINT;
+                SELECT @reserveId = Id
+                FROM PersonnelReserve
+                WHERE Date = @date AND MealPeriodId = @mealPeriodId AND PersonnelId = @personnelId;
+
+                IF @reserveId IS NULL
+                BEGIN
+                    SET @reserveId = @id;
+
+                    INSERT INTO PersonnelReserve (Id, Date, MealPeriodId, CreatedAt, CreatedBy, PersonnelId)
+                    VALUES (@reserveId, @date, @mealPeriodId, GETDATE(), @createdBy, @personnelId);
+                END
+                ELSE
+                BEGIN
+                    DELETE rm FROM PersonnelReservedMeal rm WHERE rm.PersonnelReserveId = @reserveId
+                    AND NOT EXISTS 
+                    (SELECT 1 
+                    FROM OPENJSON(@mealIds) WITH (MealId BIGINT '$.Id', [Count] SMALLINT '$.Count') requested
+                    WHERE requested.MealId = rm.Id);
+                END;
+                INSERT INTO PersonnelReservedMeal (Id, Count, PersonnelReserveId, CreatedAt, CreatedBy, IsReceived)
+                SELECT requested.MealId, requested.[Count], @reserveId, GETDATE(), @createdBy, 0
+                FROM OPENJSON(@mealIds)
+                WITH (MealId BIGINT '$.Id', [Count] SMALLINT '$.Count') requested
+                WHERE NOT EXISTS (SELECT 1 FROM PersonnelReservedMeal rm WHERE rm.PersonnelReserveId = @reserveId AND rm.Id = requested.MealId);
+                """;
+            await using var command = new SqlCommand(query, connection, (SqlTransaction)transaction);
+            command.Parameters.AddWithValue("@date", date);
+            command.Parameters.AddWithValue("@mealPeriodId", mealPeriodId);
+            command.Parameters.AddWithValue("@id", newId);
+            command.Parameters.AddWithValue("@createdBy", userId);
+            command.Parameters.AddWithValue("@personnelId", personnelId);
+
+            command.Parameters.Add("@mealIds", SqlDbType.NVarChar).Value = mealIdsJson;
+
+            try
+            {
+                var changedRows = await command.ExecuteNonQueryAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return changedRows > 0;
+            }
+            catch (Exception ex)
+            {
+                //log
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
+        }
+        public async Task<List<MealFormData>> ReceiveMealsForPersonnelOnDayMealPeriodAsync(long personnelId, DateTimeOffset date, long mealPeriodId, CancellationToken cancellationToken)
+        {
+            await using var connection = (SqlConnection)connectionFactory.CreateConnection();
+            var receivedMeals = new List<MealFormData>();
+            const string query = """
+                                    UPDATE prm
+                                    SET prm.IsReceived = 1
+                                    OUTPUT
+                                        inserted.Id,
+                                        m.Name,
+                                        m.Type
+                                    FROM PersonnelReservedMeal prm
+                                    INNER JOIN PersonnelReserve pr
+                                        ON pr.Id = prm.PersonnelReserveId
+                                    INNER JOIN Meals m
+                                        ON m.Id = prm.Id
+                                    WHERE pr.PersonnelId = @personnelId
+                                      AND pr.Date = @date
+                                      AND pr.MealPeriodId = @mealPeriodId
+                                      AND prm.IsReceived = 0;
+                                    """;
+            await using var command = new SqlCommand(query, connection);
+            command.Parameters.Add("@personnelId", SqlDbType.BigInt).Value = personnelId;
+            command.Parameters.Add("@date", SqlDbType.DateTimeOffset).Value = date;
+            command.Parameters.Add("@mealPeriodId", SqlDbType.BigInt).Value = mealPeriodId;
+
+            try
+            {
+                await connection.OpenAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    receivedMeals.Add(new MealFormData
+                    {
+                        Id = reader.GetInt64(reader.GetOrdinal("Id")),
+                        Name = reader.GetString(reader.GetOrdinal("Name")),
+                        Type = (MealTypeEnum)reader.GetInt16(reader.GetOrdinal("Type"))
+                    });
+                }
+            }
+            catch (SqlException ex)
+            {
+                return [];
+            }
+            return receivedMeals;
+        }
+        public async Task<bool> IsPersonnelReceivedAllMealsOnDayMealPeriodAsync(long personnelId, DateTimeOffset date, long mealPeriodId, CancellationToken cancellationToken)
+        {
+            await using var connection = (SqlConnection)connectionFactory.CreateConnection();
+            string query = $"""
+                            SELECT COUNT(*)
+                            FROM PersonnelReservedMeal prm
+                            INNER JOIN PersonnelReserve pr
+                                ON pr.Id = prm.PersonnelReserveId
+                            WHERE pr.PersonnelId = @personnelId
+                              AND pr.Date = @date
+                              AND pr.MealPeriodId = @mealPeriodId
+                              AND prm.IsReceived = 0;
+                            """;
+            await using var command = new SqlCommand(query, connection);
+            command.Parameters.Add("@personnelId", SqlDbType.BigInt).Value = personnelId;
+            command.Parameters.Add("@date", SqlDbType.DateTimeOffset).Value = date;
+            command.Parameters.Add("@mealPeriodId", SqlDbType.BigInt).Value = mealPeriodId;
+            try
+            {
+                await connection.OpenAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    return Convert.ToInt32(reader.GetValue(0)) > 0;
+                }
+                return false;
+            }
+            catch (SqlException ex)
+            {
+                throw;
+            }
         }
         #endregion
         #region Menu
@@ -805,22 +975,117 @@ namespace MyRestaurant.DAL
                               AND CAST(u.Date AS date) <= @endDate
                             ORDER BY u.Date;
                             """;
-            using var command = new SqlCommand(query, connection);
+            await using var command = new SqlCommand(query, connection);
             command.Parameters.AddWithValue("@startDate", startDate);
             command.Parameters.AddWithValue("@endDate", endDate);
             command.Parameters.AddWithValue("@mealPeriodId", mealPeriodId);
             try
             {
                 await connection.OpenAsync(cancellationToken);
-                using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     items.Add(new MenuOnMealPeriodQueryResult
                     {
-                        Date = reader.GetDateTime(reader.GetOrdinal("Date")),
+                        Date = reader.GetDateTimeOffset(reader.GetOrdinal("Date")),
                         MealId = reader.GetInt64(reader.GetOrdinal("MealId")),
                         MealName = reader.GetString(reader.GetOrdinal("MealName")),
                         MealType = reader.GetInt16(reader.GetOrdinal("Mealtype"))
+                    });
+                }
+            }
+            catch (SqlException ex)
+            {
+                throw new Exception("Error occured on reading meals", ex);
+            }
+            return items;
+        }
+        public async Task<bool> UpdateMenuOnDayMealPeriodAsync(DateTimeOffset date, long mealPeriodId, IEnumerable<long> mealIds, long newId, long userId, CancellationToken cancellationToken)
+        {
+            var mealIdsJson = JsonSerializer.Serialize(mealIds);
+            await using var connection = (SqlConnection)connectionFactory.CreateConnection();
+            await connection.OpenAsync(cancellationToken);
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            string query = """
+                DECLARE @menuId BIGINT;
+                SELECT @menuId = Id
+                FROM Menus
+                WHERE Date = @date AND MealPeriodId = @mealPeriodId;
+
+                IF @menuId IS NULL
+                BEGIN
+                    SET @menuId = @id;
+
+                    INSERT INTO Menus (Id, Date, MealPeriodId, CreatedAt, CreatedBy)
+                    VALUES (@menuId, @date, @mealPeriodId, GETDATE(), @createdBy);
+                END
+                ELSE
+                BEGIN
+                    DELETE mm FROM MenuMeal mm WHERE mm.MenuId = @menuId
+                    AND NOT EXISTS 
+                    (SELECT 1 
+                    FROM OPENJSON(@mealIds) WITH (MealId BIGINT '$') requested
+                    WHERE requested.MealId = mm.Id);
+                END;
+                INSERT INTO MenuMeal (Id, MenuId, CreatedAt, CreatedBy)
+                SELECT requested.MealId, @menuId, GETDATE(), @createdBy
+                FROM OPENJSON(@mealIds)
+                WITH (MealId BIGINT '$') requested
+                WHERE NOT EXISTS (SELECT 1 FROM MenuMeal mm WHERE mm.MenuId = @menuId AND mm.Id = requested.MealId);
+                """;
+            await using var command = new SqlCommand(query, connection, (SqlTransaction)transaction);
+            command.Parameters.AddWithValue("@date", date);
+            command.Parameters.AddWithValue("@mealPeriodId", mealPeriodId);
+            command.Parameters.AddWithValue("@id", newId);
+            command.Parameters.AddWithValue("@createdBy", userId);
+
+            command.Parameters.Add("@mealIds", SqlDbType.NVarChar).Value = mealIdsJson;
+
+            try
+            {
+                var changedRows = await command.ExecuteNonQueryAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return changedRows > 0;
+            }
+            catch (Exception ex)
+            {
+                //log
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
+        }
+        public async Task<IEnumerable<MenuDayMealDTO>> GetMealsForDayMealPeriodAsync(DateTimeOffset date, long mealPeriodId, CancellationToken cancellationToken)
+        {
+            await using var connection = (SqlConnection)connectionFactory.CreateConnection();
+            var items = new List<MenuDayMealDTO>();
+            string query = """
+                            SELECT
+                                u.Date,
+                                um.Id AS MealId,
+                                m.Name AS MealName,
+                                m.Type AS MealType
+                            FROM Menus u
+                            INNER JOIN MenuMeal um
+                                ON um.MenuId = u.Id
+                            INNER JOIN Meals m
+                                ON m.Id = um.Id
+                            WHERE u.MealPeriodId = @mealPeriodId AND CAST(u.Date AS DATE) = CAST(@date AS DATE)
+                            ORDER BY u.Date;
+                            """;
+            await using var command = new SqlCommand(query, connection);
+            command.Parameters.AddWithValue("@date", date);
+            command.Parameters.AddWithValue("@mealPeriodId", mealPeriodId);
+            try
+            {
+                await connection.OpenAsync(cancellationToken);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    items.Add(new MenuDayMealDTO
+                    {
+                        Id = reader.GetInt64(reader.GetOrdinal("MealId")),
+                        Name = reader.GetString(reader.GetOrdinal("MealName")),
+                        Type = (MealTypeEnum)reader.GetInt16(reader.GetOrdinal("Mealtype"))
                     });
                 }
             }

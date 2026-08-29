@@ -61,6 +61,24 @@ namespace MyRestaurant.Domain.Messages {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to پرسنل تمام غذاهای رزرو شده‌اش در این وعده  را دریافت کرده است.
+        /// </summary>
+        public static string AllMealsAlreadyReceivedForPersonnel {
+            get {
+                return ResourceManager.GetString("AllMealsAlreadyReceivedForPersonnel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to خطای پیش‌بینی نشده / دریافت غذای اصلی.
+        /// </summary>
+        public static string GiveMainMealOnError {
+            get {
+                return ResourceManager.GetString("GiveMainMealOnError", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to غذا قبلا دریافت شده است.
         /// </summary>
         public static string MealAlreadyReceived {
@@ -147,6 +165,15 @@ namespace MyRestaurant.Domain.Messages {
         public static string MealTypeRequired {
             get {
                 return ResourceManager.GetString("MealTypeRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to حذف غذا به دلیل تعریف آن در منو در روزهای آینده امکان‌پذیر نیست.
+        /// </summary>
+        public static string MealUsedByOtherForms {
+            get {
+                return ResourceManager.GetString("MealUsedByOtherForms", resourceCulture);
             }
         }
         

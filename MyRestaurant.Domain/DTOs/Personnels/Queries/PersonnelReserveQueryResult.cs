@@ -4,11 +4,11 @@ namespace MyRestaurant.Domain.DTOs.Personnels.Queries
 {
     public sealed class PersonnelReserveQueryResult
     {
-        public int DayOfWeek { get; set; }
+        public int DayOfWeek => (int)Date.DayOfWeek;
         public DateTimeOffset Date { get; set; }
-        public IEnumerable<PersonnelReservedMeal> Meals { get; set; }
+        public IEnumerable<PersonnelReservedMealDTO> Meals { get; set; }
     }
-    public sealed class PersonnelReservedMeal
+    public sealed class PersonnelReservedMealDTO
     {
         public long Id { get; set; }
         public string Name { get; set; }

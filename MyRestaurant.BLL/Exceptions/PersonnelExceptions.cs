@@ -15,5 +15,7 @@ namespace MyRestaurant.BLL.Exceptions
         public static Error ReserveDateInThePast = new() { Title = RestaurantMessages.ReserveExceptions_Title, Message = RestaurantMessages.ReserveDateInThePast };
         public static Error MealAlreadyReceived = new() { Title = RestaurantMessages.ReserveExceptions_Title, Message = RestaurantMessages.MealAlreadyReceived };
         public static Error MealsNotInMenuForDayPeriod = new() { Title = RestaurantMessages.ReserveExceptions_Title, Message = RestaurantMessages.MealsNotInMenuForDayPeriod };
+        public static Error AllMealsAlreadyReceivedForPersonnel = new() { Title = RestaurantMessages.ReserveExceptions_Title, Message = RestaurantMessages.AllMealsAlreadyReceivedForPersonnel };
+        public static Error GiveMainMealOnError = new() { Title = RestaurantMessages.ReserveExceptions_Title, Message = RestaurantMessages.GiveMainMealOnError };
     }
 }

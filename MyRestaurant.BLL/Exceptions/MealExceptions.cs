@@ -8,5 +8,6 @@ namespace MyRestaurant.BLL.Exceptions
         public static Error MealNameRequired = new() { Title = RestaurantMessages.MealExceptions_Title, Message = RestaurantMessages.MealNameRequired };
         public static Error MealTypeRequired = new() { Title = RestaurantMessages.MealExceptions_Title, Message = RestaurantMessages.MealTypeRequired };
         public static Error MealNameExists = new() { Title = RestaurantMessages.MealExceptions_Title, Message = RestaurantMessages.MealNameExists };
+        public static Error MealUsedByOtherForms = new() { Title = RestaurantMessages.MealExceptions_Title, Message = RestaurantMessages.MealUsedByOtherForms };
     }
 }

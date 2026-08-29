@@ -1,6 +1,6 @@
 ﻿namespace MyRestaurant.Domain.DTOs.Personnels.Queries
 {
-    public sealed class GetPersonnelReservedOrdersQuery
+    public sealed class GetPersonnelReservesQuery
     {
         public long PersonnelId { get; set; }
         public long MealPeriodId { get; set; }

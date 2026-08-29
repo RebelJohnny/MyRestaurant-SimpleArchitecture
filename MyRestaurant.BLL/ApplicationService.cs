@@ -1,10 +1,13 @@
-﻿using MyRestaurant.BLL.Exceptions;
+﻿using MD.PersianDateTime;
+using MyRestaurant.BLL.Exceptions;
 using MyRestaurant.DAL;
 using MyRestaurant.DAL.Connection;
 using MyRestaurant.Domain.DTOs.MealPeriods.Commands;
 using MyRestaurant.Domain.DTOs.MealPeriods.Queries;
 using MyRestaurant.Domain.DTOs.Meals.Commands;
 using MyRestaurant.Domain.DTOs.Meals.Queries;
+using MyRestaurant.Domain.DTOs.Menus.Commands;
+using MyRestaurant.Domain.DTOs.Menus.Queries;
 using MyRestaurant.Domain.DTOs.Personnels.Commands;
 using MyRestaurant.Domain.DTOs.Personnels.Queries;
 using MyRestaurant.Domain.Entities;
@@ -106,6 +109,11 @@ namespace MyRestaurant.BLL
         public async Task<Result> DeleteMealAsync(long id, CancellationToken cancellationToken)
         {
             var repository = new Repository(sqlFactory);
+            var usedInOtherForms = await repository.IsMealUsedInFutureMenuAsync(id, cancellationToken);
+            if (usedInOtherForms > 0)
+            {
+                return Result.Failure(MealExceptions.MealUsedByOtherForms);
+            }
             var result = await repository.DeleteMealAsync(id, null, cancellationToken);
             if (!result)
             {
@@ -173,15 +181,15 @@ namespace MyRestaurant.BLL
             var repository = new Repository(sqlFactory);
             if (string.IsNullOrEmpty(updateMealPeriodDTO.Name))
             {
-                return Result.Failure(MealExceptions.MealNameRequired);
+                return Result.Failure(MealPeriodExceptions.MealPeriodNameRequired);
             }
             if (updateMealPeriodDTO.Time < 0 || updateMealPeriodDTO.Time > 86400)
             {
                 return Result.Failure(MealPeriodExceptions.MealPeriodInvalidTime);
             }
-            if (await repository.IsMealNameExistsAsync(updateMealPeriodDTO.Name, updateMealPeriodDTO.Id, cancellationToken))
+            if (await repository.IsMealPeriodNameExistsAsync(updateMealPeriodDTO.Name, updateMealPeriodDTO.Id, cancellationToken))
             {
-                return Result.Failure(MealExceptions.MealNameExists);
+                return Result.Failure(MealPeriodExceptions.MealPeriodNameExists);
             }
             var mealPeriod = new MealPeriod
             {
@@ -319,8 +327,121 @@ namespace MyRestaurant.BLL
             }
             return Result.Success();
         }
+        public async Task<IEnumerable<PersonnelReserveQueryResult>> GetPersonnelReservesOnMealPeriodAsync(GetPersonnelReservesQuery reservesQuery, CancellationToken cancellationToken)
+        {
+            var repository = new Repository(sqlFactory);
+            var targetDay = new PersianDateTime(DateTimeOffset.Now.AddDays(reservesQuery.WeekDiff * 7).DateTime);
+            var startDate = targetDay.GetFirstDayOfWeek().ToDateTime();
+            var endDate = targetDay.GetPersianWeekend().ToDateTime();
+            var targetedWeek = await repository.GetPersonnelReservedOrdersOnMealPeriodAsync(reservesQuery.PersonnelId, startDate, endDate, reservesQuery.MealPeriodId, cancellationToken);
+            var reservedOrdersForWeek = targetedWeek.GroupBy(r => r.Date).Select(g => new PersonnelReserveQueryResult
+            {
+                Date = g.Key,
+                Meals = g.Select(m => new PersonnelReservedMealDTO
+                {
+                    Id = m.MealId,
+                    Name = m.MealName,
+                    Count = m.Count,
+                    Type = (MealTypeEnum)m.MealType
+                })
+            }).ToList();
+            var datesWithReservedOrders = reservedOrdersForWeek.Select(x => x.Date);
+            for (DateTime i = startDate; i.Date <= endDate.Date; i = i.AddDays(1))
+            {
+                if (!datesWithReservedOrders.Any(x => x.Date == i.Date))
+                {
+                    reservedOrdersForWeek.Add(new PersonnelReserveQueryResult
+                    {
+                        Date = i,
+                        Meals = []
+                    });
+                }
+            }
+            return reservedOrdersForWeek.OrderBy(x => x.Date);
+        }
+        public async Task<Result> ReserveForPersonnelAsync(ReserveForPersonnelCommand updateReserveDTO, CancellationToken cancellationToken)
+        {
+            var repository = new Repository(sqlFactory);
+            if (updateReserveDTO.Date.Date.CompareTo(DateTimeOffset.Now.Date) < 0)
+            {
+                return Result.Failure(PersonnelExceptions.ReserveDateInThePast);
+            }
+            var newId = idGenerator.NextId();
+            var result = await repository.UpdatePersonnelReservesOnDayMealPeriodAsync(updateReserveDTO.PersonnelId, updateReserveDTO.Date, updateReserveDTO.MealPeriodId, updateReserveDTO.Meals, newId, default, cancellationToken);
+            if (!result)
+            {
+                return Result.Failure(GeneralExceptions.UnhandledException);
+            }
+            return Result.Success();
+        }
+        public async Task<Result> ReceiveMealsForPersonnelOnDayMealPeriodAsync(ReceiveMealsCommand receiveDTO, CancellationToken cancellationToken)
+        {
+            var repository = new Repository(sqlFactory);
+            var hasMeals = await repository.IsPersonnelReceivedAllMealsOnDayMealPeriodAsync(receiveDTO.PersonnelId, receiveDTO.Date, receiveDTO.MealPeriodId, cancellationToken);
+            if (!hasMeals)
+            {
+                return Result.Failure(PersonnelExceptions.MealAlreadyReceived);
+            }
+            var result = await repository.ReceiveMealsForPersonnelOnDayMealPeriodAsync(receiveDTO.PersonnelId, receiveDTO.Date, receiveDTO.MealPeriodId, cancellationToken);
+            if (result.Count == 0)
+            {
+                return Result.Failure(PersonnelExceptions.GiveMainMealOnError);
+            }
+            return Result.Success();
+        }
         #endregion
         #region Menu
+        public async Task<IEnumerable<MenuQueryResult>> GetMenuOnMealPeriodAsync(GetMenuQuery menuQuery, CancellationToken cancellationToken)
+        {
+            var repository = new Repository(sqlFactory);
+            var targetDay = new PersianDateTime(DateTimeOffset.Now.AddDays(menuQuery.WeekDiff * 7).DateTime);
+            var startDate = targetDay.GetFirstDayOfWeek().ToDateTime();
+            var endDate = targetDay.GetPersianWeekend().ToDateTime();
+            var result = await repository.GetMenuOnMealPeriodAsync(startDate, endDate, menuQuery.MealPeriodId, cancellationToken);
+            var menuForWeek = result.GroupBy(m => m.Date).Select(g => new MenuQueryResult
+            {
+                Date = g.Key,
+                Meals = g.Select(m => new MenuDayMealDTO
+                {
+                    Id = m.MealId,
+                    Name = m.MealName,
+                    Type = (MealTypeEnum)m.MealType
+                })
+            }).ToList();
+            var datesWithMenu = menuForWeek.Select(x => x.Date);
+            for (DateTime i = startDate; i.Date <= endDate.Date; i = i.AddDays(1))
+            {
+                if (!datesWithMenu.Any(x => x.Date == i.Date))
+                {
+                    menuForWeek.Add(new MenuQueryResult
+                    {
+                        Date = i,
+                        Meals = []
+                    });
+                }
+            }
+            return menuForWeek.OrderBy(x => x.Date);
+        }
+        public async Task<Result> UpdateMenuOnDayMealPeriodAsync(UpdateMenuOnDayCommand updateMenuDTO, CancellationToken cancellationToken)
+        {
+            var repository = new Repository(sqlFactory);
+            if (updateMenuDTO.Date.Date.CompareTo(DateTimeOffset.Now.Date) < 0)
+            {
+                return Result.Failure(MenuExceptions.MenuDateInThePast);
+            }
+            var newId = idGenerator.NextId();
+            var result = await repository.UpdateMenuOnDayMealPeriodAsync(updateMenuDTO.Date, updateMenuDTO.MealPeriodId, updateMenuDTO.MealIds, newId, default, cancellationToken);
+            if (!result)
+            {
+                return Result.Failure(GeneralExceptions.UnhandledException);
+            }
+            return Result.Success();
+        }
+        public async Task<IEnumerable<MenuDayMealDTO>> GetMealsForDayMealPeriodAsync(GetMealsForDayMealPeriodQuery query, CancellationToken cancellationToken)
+        {
+            var repository = new Repository(sqlFactory);
+            return await repository.GetMealsForDayMealPeriodAsync(query.Date, query.MealPeriodId, cancellationToken);
+        }
         #endregion
     }
 }

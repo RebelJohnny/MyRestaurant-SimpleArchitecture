@@ -1,9 +1,12 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Mvc;
 using MyRestaurant.BLL;
 using MyRestaurant.Domain.DTOs.MealPeriods.Commands;
 using MyRestaurant.Domain.DTOs.MealPeriods.Queries;
 using MyRestaurant.Domain.DTOs.Meals.Commands;
 using MyRestaurant.Domain.DTOs.Meals.Queries;
+using MyRestaurant.Domain.DTOs.Menus.Commands;
+using MyRestaurant.Domain.DTOs.Menus.Queries;
 using MyRestaurant.Domain.DTOs.Personnels.Commands;
 using MyRestaurant.Domain.DTOs.Personnels.Queries;
 using MyRestaurant.Framework.HttpContext;
@@ -191,8 +194,59 @@ namespace MyRestaurant.WebApi.Controllers
             var data = await applicationService.GetAllPersonnelsAsync(cancellationToken);
             return Respond(ResponseModel<IEnumerable<PersonnelQueryResult>>.Ok(data));
         }
+        [HttpGet("Personnel/Reserves/{id}")]
+        public async Task<ActionResult<ResponseModel<IEnumerable<PersonnelReserveQueryResult>>>> GetPersonnelReservesAsync(long id, [FromQuery] GetPersonnelReservesQuery query, CancellationToken cancellationToken)
+        {
+            query.PersonnelId = id;
+            var data = await applicationService.GetPersonnelReservesOnMealPeriodAsync(query, cancellationToken);
+            return Respond(ResponseModel<IEnumerable<PersonnelReserveQueryResult>>.Ok(data));
+        }
+        [HttpPut("Personnel/Reserves/{id}")]
+        public async Task<ActionResult<ResponseModel>> ReserveForPersonnelAsync(long id, ReserveForPersonnelCommand command, CancellationToken cancellationToken)
+        {
+            command.PersonnelId = id;
+            var data = await applicationService.ReserveForPersonnelAsync(command, cancellationToken);
+            if (!data.IsSuccess)
+            {
+                return Respond(data.Error!);
+            }
+            return Respond(ResponseModel.Ok());
+        }
+        [HttpPut("Personnel/Receive/{id}")]
+        public async Task<ActionResult<ResponseModel>> ReceiveForPersonnelAsync(long id, ReceiveMealsCommand command, CancellationToken cancellationToken)
+        {
+            command.PersonnelId = id;
+            var data = await applicationService.ReceiveMealsForPersonnelOnDayMealPeriodAsync(command, cancellationToken);
+            if (!data.IsSuccess)
+            {
+                return Respond(data.Error!);
+            }
+            return Respond(ResponseModel.Ok());
+        }
         #endregion
         #region Menu
+        [HttpGet("Menu")]
+        public async Task<ActionResult<ResponseModel<IEnumerable<MenuQueryResult>>>> GetMenuAsync([FromQuery] GetMenuQuery query, CancellationToken cancellationToken)
+        {
+            var data = await applicationService.GetMenuOnMealPeriodAsync(query, cancellationToken);
+            return Respond(ResponseModel<IEnumerable<MenuQueryResult>>.Ok(data));
+        }
+        [HttpPut("Menu")]
+        public async Task<ActionResult<ResponseModel>> UpdateMenuAsync(UpdateMenuOnDayCommand command, CancellationToken cancellationToken)
+        {
+            var data = await applicationService.UpdateMenuOnDayMealPeriodAsync(command, cancellationToken);
+            if (!data.IsSuccess)
+            {
+                return Respond(data.Error!);
+            }
+            return Respond(ResponseModel.Ok());
+        }
+        [HttpGet("Menu/Day")]
+        public async Task<ActionResult<ResponseModel<IEnumerable<MenuDayMealDTO>>>> GetMealsForDayMealPeriodAsync([FromQuery]GetMealsForDayMealPeriodQuery query, CancellationToken cancellationToken)
+        {
+            var data = await applicationService.GetMealsForDayMealPeriodAsync(query, cancellationToken);
+            return Respond(ResponseModel<IEnumerable<MenuDayMealDTO>>.Ok(data));
+        }
         #endregion
     }
 }
